@@ -3,9 +3,11 @@ import { redirect, notFound } from 'next/navigation'
 import Link from 'next/link'
 import LeadStatusBadge from '@/components/LeadStatusBadge'
 import CallCard from '@/components/CallCard'
+import PolicyCard from '@/components/PolicyCard'
 import LogCallSheet from '@/components/LogCallSheet'
+import AddPolicySheet from '@/components/AddPolicySheet'
 import { calcAge, formatPhone, fmtDate, formatLocalTime, isCallableNow } from '@/lib/utils'
-import type { Call } from '@/types/database'
+import type { Call, Policy } from '@/types/database'
 import { ChevronLeft, AlertTriangle, Edit, Phone } from 'lucide-react'
 
 export const revalidate = 0
@@ -15,9 +17,10 @@ export default async function LeadDetailPage({ params }: { params: { id: string 
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) redirect('/login')
 
-  const [{ data: lead }, { data: calls }] = await Promise.all([
+  const [{ data: lead }, { data: calls }, { data: policies }] = await Promise.all([
     supabase.from('leads').select('*').eq('id', params.id).eq('user_id', user.id).single(),
     supabase.from('calls').select('*').eq('lead_id', params.id).order('called_at', { ascending: false }),
+    supabase.from('policies').select('*').eq('lead_id', params.id).order('created_at', { ascending: false }),
   ])
 
   if (!lead) notFound()
@@ -27,7 +30,7 @@ export default async function LeadDetailPage({ params }: { params: { id: string 
   const callable = isCallableNow(lead.timezone)
 
   return (
-    <div className="max-w-2xl mx-auto px-4 py-5 pb-32">
+    <div className="max-w-2xl mx-auto px-4 py-5 pb-36">
       {/* Header */}
       <div className="flex items-center justify-between mb-4">
         <div className="flex items-center gap-2">
@@ -51,7 +54,7 @@ export default async function LeadDetailPage({ params }: { params: { id: string 
       </div>
 
       {/* Phone + local time */}
-      <div className="bg-white rounded-2xl border border-gray-100 p-4 mb-3 space-y-2">
+      <div className="bg-white rounded-2xl border border-gray-100 p-4 mb-3">
         <a href={`tel:${lead.phone_primary}`} className="flex items-center gap-3">
           <div className="bg-blue-50 rounded-xl p-2.5">
             <Phone size={20} className="text-blue-600" />
@@ -71,13 +74,13 @@ export default async function LeadDetailPage({ params }: { params: { id: string 
         </a>
       </div>
 
-      {/* Details grid */}
+      {/* Details */}
       <div className="bg-white rounded-2xl border border-gray-100 p-4 mb-3 grid grid-cols-2 gap-x-6 gap-y-2 text-sm">
-        {lead.email      && <Detail label="Email"    value={lead.email} />}
-        {lead.state      && <Detail label="State"    value={lead.state} />}
-        {lead.city       && <Detail label="City"     value={lead.city} />}
-        {lead.dob        && <Detail label="DOB"      value={fmtDate(lead.dob)} />}
-        {lead.lead_source && <Detail label="Source"  value={lead.lead_source} />}
+        {lead.email       && <Detail label="Email"    value={lead.email} />}
+        {lead.state       && <Detail label="State"    value={lead.state} />}
+        {lead.city        && <Detail label="City"     value={lead.city} />}
+        {lead.dob         && <Detail label="DOB"      value={fmtDate(lead.dob)} />}
+        {lead.lead_source && <Detail label="Source"   value={lead.lead_source} />}
         {lead.lead_cost != null && <Detail label="Lead Cost" value={`$${lead.lead_cost}`} />}
         {lead.date_received && <Detail label="Received" value={fmtDate(lead.date_received)} />}
       </div>
@@ -96,11 +99,24 @@ export default async function LeadDetailPage({ params }: { params: { id: string 
         </div>
       )}
 
+      {/* Policies */}
+      <div className="mb-4">
+        <div className="flex items-center justify-between mb-2">
+          <h2 className="text-sm font-bold text-gray-700">Applications / Policies ({policies?.length ?? 0})</h2>
+          <AddPolicySheet leadId={lead.id} />
+        </div>
+        {!policies?.length ? (
+          <p className="text-sm text-gray-400 text-center py-4">No applications yet.</p>
+        ) : (
+          <div className="space-y-2">
+            {(policies as Policy[]).map(p => <PolicyCard key={p.id} policy={p} />)}
+          </div>
+        )}
+      </div>
+
       {/* Call history */}
       <div className="mb-4">
-        <h2 className="text-sm font-bold text-gray-700 mb-2">
-          Call History ({calls?.length ?? 0})
-        </h2>
+        <h2 className="text-sm font-bold text-gray-700 mb-2">Call History ({calls?.length ?? 0})</h2>
         {!calls?.length ? (
           <p className="text-sm text-gray-400 text-center py-6">No calls logged yet.</p>
         ) : (
@@ -110,10 +126,12 @@ export default async function LeadDetailPage({ params }: { params: { id: string 
         )}
       </div>
 
-      {/* Sticky Log Call button */}
+      {/* Sticky action buttons */}
       {!lead.dnc && (
-        <div className="fixed bottom-16 sm:bottom-6 inset-x-0 px-4 max-w-2xl mx-auto z-30">
-          <LogCallSheet leadId={lead.id} />
+        <div className="fixed bottom-16 sm:bottom-6 inset-x-0 px-4 z-30">
+          <div className="max-w-2xl mx-auto">
+            <LogCallSheet leadId={lead.id} />
+          </div>
         </div>
       )}
     </div>
